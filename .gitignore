@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ── 이 프로젝트: 인증 키 파일이 실수로 올라가지 않게 차단 ──
+*.json
+!package.json
+.env
+*.key

@@ -1,0 +1,59 @@
+# 수집할 게임 목록
+# - app_id: 스팀 상점 주소(store.steampowered.com/app/<번호>)의 번호
+# - role: target(분석 대상) / control(비교군 후보)
+# - group: 비교할 때 묶는 장르 그룹
+# 게임을 추가하거나 빼고 싶으면 이 파일만 고치면 됩니다. 코드는 안 건드려도 돼요.
+
+games:
+  # ── 분석 대상 ──────────────────────────────
+  - app_id: 1808500
+    name: ARC Raiders
+    role: target
+    group: extraction        # 유료 익스트랙션 슈터 (H2)
+
+  - app_id: 2073850
+    name: THE FINALS
+    role: target
+    group: arena_f2p         # 무료 아레나 슈터 (H3)
+
+  - app_id: 3321460
+    name: Crimson Desert
+    role: target
+    group: single_open_world # 싱글 오픈월드 (H1, H4)
+
+  # ── 비교군 후보: 같은 장르 ─────────────────
+  - app_id: 3932890
+    name: Escape from Tarkov
+    role: control
+    group: extraction
+
+  - app_id: 594650
+    name: Hunt Showdown 1896
+    role: control
+    group: extraction
+
+  - app_id: 3065800
+    name: Marathon
+    role: control
+    group: extraction        # 자체 하락세가 커서 참고용
+
+  - app_id: 2767030
+    name: Marvel Rivals
+    role: control
+    group: arena_f2p
+
+  - app_id: 2357570
+    name: Overwatch
+    role: control
+    group: arena_f2p
+
+  - app_id: 1172470
+    name: Apex Legends
+    role: control
+    group: arena_f2p
+
+  # ── 비교군 후보: 경쟁하지 않는 다른 장르 ───
+  - app_id: 553850
+    name: HELLDIVERS 2
+    role: control
+    group: other_genre       # 유저 이동(오염) 효과 점검용
