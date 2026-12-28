@@ -24,7 +24,10 @@ SEC_PER_REQUEST = 1.5    # 쉬는 시간 포함 예상 (실제로 돌려보고 �
 
 
 def count_reviews(client: sa.SteamClient, games: list[dict], start: datetime, end: datetime) -> list[dict]:
-    """게임마다 요청 1번: 첫 페이지에 있는 total_matching(기간 안 리뷰 수)만 읽어요."""
+    """게임마다 요청 2번: ① 기간을 걸고 total_matching(기간 안 리뷰 수) ② 기간 없이 전체 리뷰 수.
+
+    기간을 걸면 스팀이 요약(query_summary)도 그 기간 기준으로만 줘서, 전체 수는 따로 물어봐야 해요.
+    """
     rows = []
     for g in games:
         try:
@@ -32,7 +35,8 @@ def count_reviews(client: sa.SteamClient, games: list[dict], start: datetime, en
                 g["app_id"], int(start.timestamp()), int(end.timestamp()), num_per_page=1
             )
             in_window = int(resp.get("total_matching", 0))
-            all_time = resp.get("query_summary", {}).get("total_reviews")
+            all_resp = client.fetch_reviews(g["app_id"], num_per_page=1)
+            all_time = all_resp.get("query_summary", {}).get("total_reviews")
             rows.append({"game": g["name"], "role": g["role"], "in_window": in_window, "all_time": all_time})
         except Exception as e:  # noqa: BLE001
             rows.append({"game": g["name"], "role": g["role"], "error": str(e)})
