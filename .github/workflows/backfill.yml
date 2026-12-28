@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 240
     env:
       GCP_PROJECT: sincere-strata-315411
-      HASH_SALT: ${{ secrets.HASH_SALT }}
+      STEAMID_HASH_SALT: ${{ secrets.STEAMID_HASH_SALT }}
       MODE: ${{ inputs.mode }}
       APP_ID: ${{ inputs.app_id }}
       CURSOR: ${{ inputs.cursor }}

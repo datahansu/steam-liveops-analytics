@@ -134,9 +134,9 @@ def main(argv: list[str] | None = None) -> int:
     if game is None:
         print(f"games.yaml에 없는 게임 번호예요: {args.app_id}")
         return 1
-    salt = os.environ.get("HASH_SALT")
+    salt = os.environ.get("STEAMID_HASH_SALT")
     if not salt:
-        print("HASH_SALT(가명 처리용 비밀값)가 없어요. GitHub Secrets에 HASH_SALT를 추가해 주세요.")
+        print("STEAMID_HASH_SALT(가명 처리용 비밀값)가 없어요. GitHub Secrets에 STEAMID_HASH_SALT를 추가해 주세요.")
         return 1
 
     from collector.bigquery_loader import BigQueryLoader
