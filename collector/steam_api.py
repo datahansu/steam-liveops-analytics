@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime, timezone
 
@@ -84,6 +85,40 @@ class SteamClient:
         return self._get(
             f"{WEB_API}/ISteamNews/GetNewsForApp/v2/", {"appid": app_id, "count": count, "maxlength": 0}
         )
+
+    def fetch_reviews(
+        self,
+        app_id: int,
+        date_start: int | None = None,
+        date_end: int | None = None,
+        cursor: str = "*",
+        num_per_page: int = 100,
+    ) -> dict:
+        """리뷰 받기 (IUserReviewsService/GetAppReviews).
+
+        예전 주소(store.steampowered.com/appreviews)는 2026년 10월 22일에 스팀이 없애서 이 새 주소를 써요.
+        - filter=1: 최신순 / languages=all: 모든 언어 / purchase_type=1: 모든 구매 경로
+        - filter_offtopic_activity=False: 리뷰 폭탄도 빼지 않고 받기 (패치 직후 반응을 봐야 해서)
+        - date_start, date_end: 유닉스 시간(초). 둘 다 있어야 기간 필터가 적용돼요.
+        - cursor: 다음 페이지 표시. 첫 페이지는 "*"
+        """
+        body = {
+            "appid": app_id,
+            "filter": 1,
+            "languages": ["all"],
+            "purchase_type": 1,
+            "review_type": 0,
+            "filter_offtopic_activity": False,
+            "num_per_page": num_per_page,
+            "cursor": cursor,
+        }
+        if date_start is not None and date_end is not None:
+            body["date_range_start"] = date_start
+            body["date_range_end"] = date_end
+        data = self._get(
+            f"{WEB_API}/IUserReviewsService/GetAppReviews/v1/", {"input_json": json.dumps(body)}
+        )
+        return data.get("response", data)
 
 
 # ── 정리하기(parse) ─────────────────────────────────
