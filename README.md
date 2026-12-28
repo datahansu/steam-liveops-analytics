@@ -58,3 +58,9 @@ python -m pytest tests
 ```
 
 인증 키(구글 클라우드 서비스 계정, 스팀 API 키)는 저장소에 두지 않고 GitHub Secrets로만 관리합니다.
+
+| Secret 이름 | 용도 |
+| --- | --- |
+| `GCP_SA_KEY` | BigQuery에 적재하는 로봇 계정(서비스 계정) 키 |
+| `STEAM_API_KEY` | 스팀 Web API 키 (업적 이름 조회용) |
+| `HASH_SALT` | 리뷰 작성자 steamid를 가명 값(`author_hash`)으로 바꿀 때 섞는 비밀 문자열. 바꾸면 같은 사람의 가명 값이 달라지므로 **변경 금지** |
