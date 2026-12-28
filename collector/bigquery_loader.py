@@ -60,7 +60,49 @@ TABLE_SCHEMAS: dict[str, list[bigquery.SchemaField]] = {
         F("tags", "STRING", mode="REPEATED", description="예: patchnotes"),
         F("contents", "STRING"),
     ],
+    # 백필(버튼 실행): 리뷰. 같은 리뷰가 다시 들어올 수 있음 → 정제 단계에서 recommendation_id로 중복 제거
+    "reviews": _COMMON
+    + [
+        F("recommendation_id", "STRING", description="리뷰 고유 번호"),
+        F("author_hash", "STRING", description="작성자 가명 값 (steamid + 비밀값 해시)"),
+        F("author_num_reviews", "INT64", description="작성자가 쓴 리뷰 수"),
+        F("playtime_forever_min", "INT64", description="수집 시점 총 플레이 시간(분)"),
+        F("playtime_last_two_weeks_min", "INT64", description="수집 시점 최근 2주 플레이(분)"),
+        F("playtime_at_review_min", "INT64", description="리뷰 쓸 때 플레이 시간(분) → H4 허들"),
+        F("deck_playtime_at_review_min", "INT64"),
+        F("last_played_at", "TIMESTAMP"),
+        F("language", "STRING"),
+        F("review_text", "STRING"),
+        F("created_at", "TIMESTAMP", description="리뷰 작성 시각 (파티션 기준)"),
+        F("updated_at", "TIMESTAMP"),
+        F("voted_up", "BOOL", description="추천(true) / 비추천(false)"),
+        F("votes_up", "INT64"),
+        F("votes_funny", "INT64", description="웃겨요 수 → 밈 리뷰 필터"),
+        F("weighted_vote_score", "FLOAT64"),
+        F("comment_count", "INT64"),
+        F("steam_purchase", "BOOL"),
+        F("received_for_free", "BOOL"),
+        F("refunded", "BOOL"),
+        F("written_during_early_access", "BOOL"),
+        F("primarily_steam_deck", "BOOL"),
+        F("dev_response_text", "STRING", description="개발자 답변 (없으면 NULL)"),
+        F("dev_responded_at", "TIMESTAMP"),
+        F("hw_os", "STRING"),
+        F("hw_cpu", "STRING"),
+        F("hw_gpu", "STRING"),
+        F("hw_ram_mb", "INT64"),
+        F("hw_vram_mb", "INT64"),
+    ],
+    # 백필: 가명 값 ↔ 실제 steamid 연결표. 분석·대시보드에는 쓰지 않고, 유저 패널 구성에만 써요.
+    "review_authors": _COMMON
+    + [
+        F("author_hash", "STRING"),
+        F("steamid", "STRING", description="개인 식별 정보: 외부 공개 금지"),
+    ],
 }
+
+# 파티션 기준 세로줄. 리뷰는 '언제 썼나'로 조회하니까 작성 시각으로 나눠요. 나머지는 수집 시각.
+PARTITION_FIELD = {"reviews": "created_at"}
 
 
 class BigQueryLoader:
@@ -77,7 +119,7 @@ class BigQueryLoader:
             write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
             create_disposition=bigquery.CreateDisposition.CREATE_IF_NEEDED,
             time_partitioning=bigquery.TimePartitioning(
-                type_=bigquery.TimePartitioningType.DAY, field="collected_at"
+                type_=bigquery.TimePartitioningType.DAY, field=PARTITION_FIELD.get(table, "collected_at")
             ),
             clustering_fields=["app_id"],
         )

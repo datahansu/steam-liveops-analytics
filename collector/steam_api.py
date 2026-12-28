@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from datetime import datetime, timezone
@@ -200,3 +201,68 @@ def parse_news(raw: dict, game: dict, collected_at: str) -> list[dict]:
             }
         )
     return rows
+
+
+def _ts(value) -> str | None:
+    """유닉스 시간(초) → ISO 날짜 문자열. 0이나 빈 값은 None."""
+    return datetime.fromtimestamp(int(value), tz=timezone.utc).isoformat() if value else None
+
+
+def hash_steamid(steamid: str, salt: str) -> str:
+    """작성자 번호를 알아볼 수 없는 값으로 바꿔요 (가명 처리).
+
+    salt(비밀 문자열)를 섞어서, 누가 steamid를 하나씩 대입해 봐도 되돌릴 수 없게 해요.
+    같은 사람이면 항상 같은 값이 나와서 "같은 사람이 쓴 리뷰인가"는 비교할 수 있어요.
+    """
+    return hashlib.sha256(f"{salt}:{steamid}".encode()).hexdigest()[:32]
+
+
+def parse_reviews(resp: dict, game: dict, collected_at: str, salt: str) -> tuple[list[dict], list[dict]]:
+    """리뷰 한 페이지 → (reviews 행 목록, review_authors 행 목록).
+
+    원본 창고 원칙: 개인 식별 정보(steamid)만 빼고 나머지는 전부 저장.
+    steamid 원본은 분석용 시트에 두지 않고, 나중에 유저 패널에 쓸 수 있게 별도 시트(review_authors)에만 둬요.
+    """
+    reviews, authors = [], []
+    for r in resp.get("reviews", []):
+        a = r.get("author") or {}
+        hw = r.get("hardware") or {}
+        steamid = str(a.get("steamid", ""))
+        author_hash = hash_steamid(steamid, salt) if steamid else None
+        reviews.append(
+            {
+                **_base(collected_at, game),
+                "recommendation_id": str(r.get("recommendationid")),
+                "author_hash": author_hash,
+                "author_num_reviews": a.get("num_reviews"),
+                "playtime_forever_min": a.get("playtime_forever"),
+                "playtime_last_two_weeks_min": a.get("playtime_last_two_weeks"),
+                "playtime_at_review_min": a.get("playtime_at_review"),
+                "deck_playtime_at_review_min": a.get("deck_playtime_at_review"),
+                "last_played_at": _ts(a.get("last_played")),
+                "language": r.get("language"),
+                "review_text": r.get("review"),
+                "created_at": _ts(r.get("timestamp_created")),
+                "updated_at": _ts(r.get("timestamp_updated")),
+                "voted_up": r.get("voted_up"),
+                "votes_up": r.get("votes_up"),
+                "votes_funny": r.get("votes_funny"),
+                "weighted_vote_score": float(r["weighted_vote_score"]) if r.get("weighted_vote_score") is not None else None,
+                "comment_count": r.get("comment_count"),
+                "steam_purchase": r.get("steam_purchase"),
+                "received_for_free": r.get("received_for_free"),
+                "refunded": r.get("refunded"),
+                "written_during_early_access": r.get("written_during_early_access"),
+                "primarily_steam_deck": r.get("primarily_steam_deck"),
+                "dev_response_text": r.get("developer_response") or None,
+                "dev_responded_at": _ts(r.get("timestamp_dev_responded")),
+                "hw_os": hw.get("os"),
+                "hw_cpu": hw.get("cpu_name"),
+                "hw_gpu": hw.get("adapter_description"),
+                "hw_ram_mb": hw.get("system_ram"),
+                "hw_vram_mb": hw.get("vram_size"),
+            }
+        )
+        if steamid:
+            authors.append({**_base(collected_at, game), "author_hash": author_hash, "steamid": steamid})
+    return reviews, authors

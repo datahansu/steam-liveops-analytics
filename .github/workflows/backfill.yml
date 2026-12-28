@@ -1,18 +1,29 @@
 # 리뷰 백필 (자동 타이머 없음, 버튼으로만 실행)
-# - Actions 탭 → backfill-reviews → Run workflow → mode 고르기
+# - Actions 탭 → backfill-reviews → Run workflow
 # - count: 게임별 리뷰 개수만 세기 (BigQuery에 저장 안 함)
+# - run:   app_id 게임의 리뷰를 받아서 BigQuery steam_raw.reviews에 저장
+#          끊겼으면 로그의 마지막 "이어받기용 cursor" 값을 cursor 칸에 넣고 다시 실행
 name: backfill-reviews
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "count = 개수만 세기"
+        description: "count = 개수만 세기 / run = 받아서 저장"
         required: true
         default: count
         type: choice
         options:
           - count
+          - run
+      app_id:
+        description: "run일 때 게임 번호 (예: 붉은사막 3321460)"
+        required: false
+        default: "3321460"
+      cursor:
+        description: "이어받기용 cursor (처음이면 * 그대로)"
+        required: false
+        default: "*"
 
 concurrency:
   group: backfill-reviews
@@ -24,7 +35,13 @@ permissions:
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 240
+    env:
+      GCP_PROJECT: sincere-strata-315411
+      HASH_SALT: ${{ secrets.HASH_SALT }}
+      MODE: ${{ inputs.mode }}
+      APP_ID: ${{ inputs.app_id }}
+      CURSOR: ${{ inputs.cursor }}
     steps:
       - uses: actions/checkout@v4
 
@@ -35,5 +52,16 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      - name: 구글 클라우드 로그인 (로봇 계정)
+        if: inputs.mode == 'run'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
       - name: 리뷰 백필 (${{ inputs.mode }})
-        run: python -m collector.backfill_reviews ${{ inputs.mode }}
+        run: |
+          if [ "$MODE" = "run" ]; then
+            python -m collector.backfill_reviews run --app-id "$APP_ID" --cursor "$CURSOR"
+          else
+            python -m collector.backfill_reviews count
+          fi

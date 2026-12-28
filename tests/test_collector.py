@@ -65,3 +65,51 @@ def test_config_loads_and_ids_unique():
     ids = [g["app_id"] for g in games]
     assert len(ids) == len(set(ids))
     assert {g["role"] for g in games} == {"target", "control"}
+
+
+def _review(rid, steamid="76561198000000001", voted_up=False):
+    return {
+        "recommendationid": rid, "language": "koreana", "review": "프레임 드랍 심함",
+        "timestamp_created": 1774000000, "timestamp_updated": 1774000000, "voted_up": voted_up,
+        "votes_up": 3, "votes_funny": 0, "weighted_vote_score": 0.52, "comment_count": 0,
+        "steam_purchase": True, "received_for_free": False, "refunded": False,
+        "written_during_early_access": False, "primarily_steam_deck": False,
+        "author": {"steamid": steamid, "num_reviews": 2, "playtime_forever": 95,
+                   "playtime_last_two_weeks": 0, "playtime_at_review": 80, "last_played": 1774000500},
+        "hardware": {"os": "Windows 11", "cpu_name": "i5", "adapter_description": "GTX 1660",
+                     "system_ram": 16384, "vram_size": 6144},
+    }
+
+
+def test_parse_reviews_hashes_author_and_keeps_fields():
+    rows, authors = sa.parse_reviews({"reviews": [_review("1")]}, GAME, NOW, salt="s")
+    r = rows[0]
+    assert "steamid" not in r and len(r["author_hash"]) == 32
+    assert r["author_hash"] == sa.hash_steamid("76561198000000001", "s")
+    assert r["author_hash"] != sa.hash_steamid("76561198000000001", "other-salt")
+    assert r["playtime_at_review_min"] == 80 and r["hw_gpu"] == "GTX 1660"
+    assert r["created_at"].startswith("2026-03-20") and r["dev_responded_at"] is None
+    assert authors == [{**{k: r[k] for k in ("collected_at", "app_id", "game_name", "author_hash")},
+                        "steamid": "76561198000000001"}]
+
+
+def test_backfill_pages_until_cursor_repeats_and_flushes(monkeypatch):
+    from datetime import datetime, timezone
+    from collector import backfill_reviews as b
+
+    monkeypatch.setattr(b, "FLUSH_EVERY", 2)
+    pages = [
+        {"reviews": [_review("1"), _review("2")], "cursor": "c1", "total_matching": 3},
+        {"reviews": [_review("2"), _review("3")], "cursor": "c2"},   # "2"는 중복
+        {"reviews": [], "cursor": "c2"},
+    ]
+    client = MagicMock()
+    client.fetch_reviews.side_effect = pages
+    loader = MagicMock()
+    loader.load.side_effect = lambda table, rows: len(rows)
+    start = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    out = b.run_backfill(client, loader, GAME, start, datetime(2026, 12, 28, tzinfo=timezone.utc), "s")
+    assert out["saved"] == 3 and out["pages"] == 3
+    review_loads = [c.args[1] for c in loader.load.call_args_list if c.args[0] == "reviews"]
+    assert sorted(r["recommendation_id"] for batch in review_loads for r in batch) == ["1", "2", "3"]
+    assert client.fetch_reviews.call_args_list[1].kwargs["cursor"] == "c1"
