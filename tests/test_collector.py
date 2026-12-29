@@ -113,3 +113,25 @@ def test_backfill_pages_until_cursor_repeats_and_flushes(monkeypatch):
     review_loads = [c.args[1] for c in loader.load.call_args_list if c.args[0] == "reviews"]
     assert sorted(r["recommendation_id"] for batch in review_loads for r in batch) == ["1", "2", "3"]
     assert client.fetch_reviews.call_args_list[1].kwargs["cursor"] == "c1"
+
+
+def test_news_backfill_walks_back_until_window_start():
+    from datetime import datetime, timezone
+
+    from collector import backfill_news as bn
+
+    def item(gid, day):
+        ts = int(datetime(2026, 3, day, tzinfo=timezone.utc).timestamp())
+        return {"gid": gid, "title": "t", "date": ts, "tags": ["patchnotes"] if gid == "a" else []}
+
+    pages = {
+        None: [item(str(i), 28 - i % 20) for i in range(100)],          # 3/9~3/28, 100개
+        int(datetime(2026, 3, 9, tzinfo=timezone.utc).timestamp()): [item("x", 9), item("old", 1)] + [item("p", 2)],
+    }
+    pages[int(datetime(2026, 3, 9, tzinfo=timezone.utc).timestamp())].insert(0, item("a", 5))
+    client = MagicMock()
+    client.fetch_news.side_effect = lambda app_id, count, enddate: {"appnews": {"newsitems": pages.get(enddate, [])}}
+    rows = bn.backfill_game(client, GAME, datetime(2026, 3, 2, tzinfo=timezone.utc), "2026-12-29T00:00:00+00:00")
+    gids = {r["gid"] for r in rows}
+    assert "old" not in gids and {"a", "p", "x", "0"} <= gids
+    assert client.fetch_news.call_count == 2   # 3/2보다 옛날 글이 나와서 멈춤

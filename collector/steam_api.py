@@ -81,11 +81,13 @@ class SteamClient:
             {"key": self.api_key, "appid": app_id, "l": "koreana"},
         )
 
-    def fetch_news(self, app_id: int, count: int = 20) -> dict:
+    def fetch_news(self, app_id: int, count: int = 20, enddate: int | None = None) -> dict:
         # maxlength=0: 본문을 자르지 않고 전부 받기 (패치 내용 분류에 써요)
-        return self._get(
-            f"{WEB_API}/ISteamNews/GetNewsForApp/v2/", {"appid": app_id, "count": count, "maxlength": 0}
-        )
+        # enddate(유닉스 초): 이 시각 이전 글만 받기 → 과거로 거슬러 올라갈 때 써요 (백필)
+        params = {"appid": app_id, "count": count, "maxlength": 0}
+        if enddate is not None:
+            params["enddate"] = enddate
+        return self._get(f"{WEB_API}/ISteamNews/GetNewsForApp/v2/", params)
 
     def fetch_reviews(
         self,
