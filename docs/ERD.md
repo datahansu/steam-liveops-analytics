@@ -1,16 +1,16 @@
 # ERD (테이블 관계도)
 
-원본 창고 `steam_raw`의 테이블 관계예요. 키는 **정제 후 기준**이에요 (원본에는 겹쳐 받은 중복이 있을 수 있어요).
+원본 데이터세트 `steam_raw`의 테이블 관계입니다. 키는 **정제 후 기준**입니다 (원본에는 중복 수집된 행이 있을 수 있습니다).
 
-- 모든 수집 테이블은 `app_id`로 게임 목록(games)과 이어져요. → 게임 1 : 기록 N
-- 리뷰는 `author_hash`(가명 값)로 작성자 연결표와 이어져요. → 작성자 1 : 리뷰 N
-- 고유 번호가 없는 테이블(동접·가격·업적)은 여러 칸을 합친 **복합 키**를 써요.
-- `review_authors.steamid`는 개인 식별 정보라 분석·대시보드에 쓰지 않아요. 분석은 `author_hash`만 써요.
+- 모든 수집 테이블은 `app_id`로 게임 목록(games)과 1:N으로 연결됩니다.
+- 리뷰는 가명 값 `author_hash`로 작성자 테이블과 1:N으로 연결됩니다.
+- 고유 ID가 없는 테이블(동접·가격·업적)은 여러 컬럼을 합친 **복합 키**를 사용합니다.
+- `review_authors.steamid`는 개인 식별 정보이므로 분석·대시보드에 사용하지 않습니다. 분석에는 `author_hash`만 사용합니다.
 
 ![ERD](erd.png)
 
 <details>
-<summary>Mermaid 원본 (수정할 때 쓰는 코드)</summary>
+<summary>Mermaid 원본</summary>
 
 ```mermaid
 erDiagram
@@ -67,9 +67,9 @@ erDiagram
 
 </details>
 
-## 테이블별 한 줄의 뜻과 기본 키
+## 테이블별 행 단위와 기본 키
 
-| 테이블 | 한 줄은 | 기본 키 | 고유 번호 |
+| 테이블 | 행 단위 | 기본 키 | 고유 ID |
 | --- | --- | --- | --- |
 | games | 게임 1개 | app_id | ✅ |
 | ccu_snapshots | 한 게임의 한 시각 동접 | app_id + collected_at | ❌ 복합 키 |
@@ -79,4 +79,4 @@ erDiagram
 | reviews | 리뷰 1편 | recommendation_id | ✅ |
 | review_authors | 작성자 1명 | author_hash | ✅ |
 
-예정: 유저 패널 테이블(30일)과 정제 테이블은 만들면 여기에 추가해요.
+유저 패널 테이블과 정제 테이블은 생성 후 추가할 예정입니다.
