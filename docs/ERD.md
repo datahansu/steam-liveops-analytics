@@ -7,8 +7,14 @@
 - 고유 번호가 없는 테이블(동접·가격·업적)은 여러 칸을 합친 **복합 키**를 써요.
 - `review_authors.steamid`는 개인 식별 정보라 분석·대시보드에 쓰지 않아요. 분석은 `author_hash`만 써요.
 
+![ERD](erd.png)
+
+<details>
+<summary>Mermaid 원본 (수정할 때 쓰는 코드)</summary>
+
 ```mermaid
 erDiagram
+    direction LR
     games ||--o{ ccu_snapshots : "app_id"
     games ||--o{ prices : "app_id"
     games ||--o{ achievement_rates : "app_id"
@@ -58,6 +64,8 @@ erDiagram
         STRING steamid "개인 식별 정보: 외부 공개 금지"
     }
 ```
+
+</details>
 
 ## 테이블별 한 줄의 뜻과 기본 키
 
