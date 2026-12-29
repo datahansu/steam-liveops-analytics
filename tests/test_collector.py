@@ -135,3 +135,15 @@ def test_news_backfill_walks_back_until_window_start():
     gids = {r["gid"] for r in rows}
     assert "old" not in gids and {"a", "p", "x", "0"} <= gids
     assert client.fetch_news.call_count == 2   # 3/2보다 옛날 글이 나와서 멈춤
+
+
+def test_incremental_start_time_overlaps_and_falls_back():
+    from datetime import datetime, timedelta, timezone
+
+    from collector import incremental_reviews as ir
+
+    now = datetime(2026, 12, 29, 15, 0, tzinfo=timezone.utc)
+    last = datetime(2026, 12, 28, 9, 38, tzinfo=timezone.utc)
+    assert ir.start_time(last, now) == last - timedelta(hours=6)          # 6시간 겹쳐 받기
+    assert ir.start_time(last.isoformat(), now) == last - timedelta(hours=6)
+    assert ir.start_time(None, now) == now - timedelta(days=3)            # 책갈피 없음 → 최근 3일

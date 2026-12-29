@@ -126,3 +126,16 @@ class BigQueryLoader:
         job = self.client.load_table_from_json(rows, table_id, job_config=job_config)
         job.result()  # 적재가 끝날 때까지 기다리고, 실패하면 여기서 오류가 나요.
         return len(rows)
+
+    def latest_review_times(self) -> dict[int, str]:
+        """게임별 '가장 최근에 저장된 리뷰 작성 시각' (증분 수집의 책갈피).
+
+        app_id·created_at 두 세로줄만 읽어서 수십 MB 정도만 써요.
+        """
+        sql = f"""
+            SELECT app_id, MAX(created_at) AS last_created
+            FROM `{self.project}.{DATASET}.reviews`
+            GROUP BY app_id
+        """
+        return {int(r.app_id): r.last_created for r in self.client.query(sql).result()}
+
