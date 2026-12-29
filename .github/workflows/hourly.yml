@@ -42,3 +42,13 @@ jobs:
 
       - name: 동접 수집 → BigQuery 적재
         run: python -m collector.main hourly
+
+      # BigQuery 저장이 실패했을 때 남긴 파일을 90일 보관 (나중에 한꺼번에 적재)
+      - name: 임시 보관함 업로드
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pending-${{ github.workflow }}-${{ github.run_id }}
+          path: pending/
+          if-no-files-found: ignore
+          retention-days: 90

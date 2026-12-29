@@ -67,6 +67,26 @@ def collect_daily(client: sa.SteamClient, games: list[dict], now: str, errors: l
     return out
 
 
+PENDING_DIR = Path(__file__).resolve().parent.parent / "pending"
+
+
+def save_pending(table: str, rows: list[dict], now: str) -> None:
+    """BigQuery 저장이 실패하면 임시 보관함(pending/)에 파일로 남겨요.
+
+    GitHub Actions가 이 폴더를 '아티팩트'로 90일 보관해요 → 나중에 한꺼번에 BigQuery에 넣을 수 있어요.
+    동접·가격·업적처럼 과거를 다시 받을 수 없는 데이터를 잃지 않기 위한 안전장치예요.
+    """
+    if not rows:
+        return
+    PENDING_DIR.mkdir(exist_ok=True)
+    stamp = now[:19].replace(":", "").replace("-", "")
+    path = PENDING_DIR / f"{table}__{stamp}.jsonl"
+    with open(path, "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"[임시 보관] {table}: {len(rows)}행 → {path.name}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="스팀 데이터 수집")
     parser.add_argument("job", choices=["hourly", "daily"])
@@ -97,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[적재 완료] {name}: {n}행")
             except Exception as e:  # noqa: BLE001
                 errors.append(f"BigQuery 적재 {name}: {e}")
+                save_pending(name, rows, now)
 
     total = sum(len(r) for r in tables.values())
     print(f"\n수집 시각(UTC) {now} | 총 {total}행 | 오류 {len(errors)}건")

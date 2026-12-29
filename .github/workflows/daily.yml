@@ -45,3 +45,13 @@ jobs:
       - name: 리뷰 증분 수집 (마지막 저장 시각부터 이어 받기) → BigQuery 적재
         if: success() || failure()
         run: python -m collector.incremental_reviews
+
+      # BigQuery 저장이 실패했을 때 남긴 파일을 90일 보관 (나중에 한꺼번에 적재)
+      - name: 임시 보관함 업로드
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pending-${{ github.workflow }}-${{ github.run_id }}
+          path: pending/
+          if-no-files-found: ignore
+          retention-days: 90

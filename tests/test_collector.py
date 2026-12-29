@@ -147,3 +147,13 @@ def test_incremental_start_time_overlaps_and_falls_back():
     assert ir.start_time(last, now) == last - timedelta(hours=6)          # 6시간 겹쳐 받기
     assert ir.start_time(last.isoformat(), now) == last - timedelta(hours=6)
     assert ir.start_time(None, now) == now - timedelta(days=3)            # 책갈피 없음 → 최근 3일
+
+
+def test_failed_load_is_kept_in_pending(tmp_path, monkeypatch):
+    import json as _json
+
+    monkeypatch.setattr(m, "PENDING_DIR", tmp_path)
+    m.save_pending("ccu_snapshots", [{"app_id": 1, "player_count": 5}], NOW)
+    files = list(tmp_path.glob("ccu_snapshots__*.jsonl"))
+    assert len(files) == 1
+    assert _json.loads(files[0].read_text(encoding="utf-8").strip())["player_count"] == 5
