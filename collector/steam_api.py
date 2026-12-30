@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from datetime import datetime, timezone
 
@@ -289,6 +290,8 @@ def parse_owned_games(resp: dict, author_hash: str, cohort_game: dict, games: li
     if "games" not in resp:
         return [{**base, "app_id": int(cohort_game["app_id"]), "visible": False, "owns": None}]
     owned = {int(g["appid"]): g for g in resp.get("games") or []}
+    if owned and os.environ.get("PANEL_DEBUG"):
+        print("[게임 항목 칸]", sorted(next(iter(owned.values())).keys()))
     rows = []
     for g in games:
         o = owned.get(int(g["app_id"]))

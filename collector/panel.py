@@ -103,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
         print("  [오류]", e)
 
     if mode == "test":
+        # 응답 칸 확인용 (개인 정보 없이 칸 이름과 값 형태만)
+        sample = next((r for r in rows if r.get("owns")), None)
+        print("\n[응답 예시]", {k: v for k, v in (sample or {}).items() if k != "author_hash"})
         return 0
 
     # run: 저장 (실패하면 임시 보관함)
