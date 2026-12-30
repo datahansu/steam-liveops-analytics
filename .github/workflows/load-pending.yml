@@ -1,0 +1,35 @@
+# 임시 보관함 → BigQuery 한꺼번에 적재 (버튼으로만 실행)
+# - 결제 끊김 등으로 저장이 실패해 아티팩트에 남은 데이터를 다시 넣을 때 사용
+name: load-pending
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: load-pending
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write   # 아티팩트 읽기·삭제
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GCP_PROJECT: sincere-strata-315411
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 구글 클라우드 로그인 (로봇 계정)
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - name: 임시 보관함 적재
+        run: python -m collector.load_pending
