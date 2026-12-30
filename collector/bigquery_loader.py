@@ -99,10 +99,30 @@ TABLE_SCHEMAS: dict[str, list[bigquery.SchemaField]] = {
         F("author_hash", "STRING"),
         F("steamid", "STRING", description="개인 식별 정보: 외부 공개 금지"),
     ],
+    # 패널 명단: 게임별로 뽑은 리뷰어 (steamid 없이 가명 값만)
+    "panel_members": [
+        F("selected_at", "TIMESTAMP", mode="REQUIRED", description="명단을 만든 시각"),
+        F("author_hash", "STRING", mode="REQUIRED"),
+        F("cohort_app_id", "INT64", mode="REQUIRED", description="이 사람을 뽑은 기준 게임"),
+        F("sample_rank", "INT64", description="무작위 순번 (작을수록 먼저 뽑힘)"),
+        F("asof", "TIMESTAMP", description="뽑기 기준일 (이 날 전 90일 리뷰어)"),
+    ],
+    # 패널 하루 기록: 1명 x 게임 1행
+    "panel_snapshots": [
+        F("collected_at", "TIMESTAMP", mode="REQUIRED"),
+        F("author_hash", "STRING", mode="REQUIRED"),
+        F("cohort_app_id", "INT64", mode="REQUIRED"),
+        F("app_id", "INT64", mode="REQUIRED"),
+        F("visible", "BOOL", description="프로필 공개 여부 (False면 플레이 기록 없음)"),
+        F("owns", "BOOL", description="그 게임 보유 여부"),
+        F("playtime_forever_min", "INT64", description="누적 플레이(분)"),
+        F("playtime_2weeks_min", "INT64", description="최근 2주 플레이(분)"),
+        F("last_played_at", "TIMESTAMP", description="마지막 플레이 시각"),
+    ],
 }
 
 # 파티션 기준 세로줄. 리뷰는 '언제 썼나'로 조회하니까 작성 시각으로 나눠요. 나머지는 수집 시각.
-PARTITION_FIELD = {"reviews": "created_at"}
+PARTITION_FIELD = {"reviews": "created_at", "panel_members": "selected_at"}
 
 
 class BigQueryLoader:
@@ -138,4 +158,40 @@ class BigQueryLoader:
             GROUP BY app_id
         """
         return {int(r.app_id): r.last_created for r in self.client.query(sql).result()}
+
+    def panel_candidates(self, asof: str, seed: str, max_n: int) -> list[dict]:
+        """게임별 최근 90일 리뷰어를 무작위 순서(고정 seed)로 max_n명까지.
+
+        - 같은 asof·seed면 매번 같은 명단 → 명단 테이블이 없어도 재현 가능
+        - steamid는 API 호출에만 쓰고 저장하지 않음
+        """
+        from google.cloud.bigquery import QueryJobConfig, ScalarQueryParameter
+
+        sql = f"""
+            WITH recent AS (
+              SELECT app_id, author_hash
+              FROM `{self.project}.{DATASET}.reviews`
+              WHERE created_at >= TIMESTAMP_SUB(@asof, INTERVAL 90 DAY) AND created_at < @asof
+              GROUP BY app_id, author_hash
+            ),
+            authors AS (
+              SELECT author_hash, ANY_VALUE(steamid) AS steamid
+              FROM `{self.project}.{DATASET}.review_authors`
+              GROUP BY author_hash
+            )
+            SELECT r.app_id, r.author_hash, a.steamid,
+                   ROW_NUMBER() OVER (
+                     PARTITION BY r.app_id ORDER BY FARM_FINGERPRINT(CONCAT(r.author_hash, @seed))
+                   ) AS sample_rank
+            FROM recent r JOIN authors a USING (author_hash)
+            QUALIFY sample_rank <= @max_n
+        """
+        cfg = QueryJobConfig(
+            query_parameters=[
+                ScalarQueryParameter("asof", "TIMESTAMP", asof),
+                ScalarQueryParameter("seed", "STRING", seed),
+                ScalarQueryParameter("max_n", "INT64", max_n),
+            ]
+        )
+        return [dict(r) for r in self.client.query(sql, job_config=cfg).result()]
 

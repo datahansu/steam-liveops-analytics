@@ -1,0 +1,50 @@
+# 유저 패널 수집
+# - test: 버튼 실행, 게임당 20명으로 프로필 공개 비율 확인 (저장 안 함)
+# - run:  패널 전원 하루 기록 저장 (시험 확인 후 매일 예약 추가 예정)
+name: panel
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = 시험(저장 안 함) / run = 본수집"
+        required: true
+        default: test
+        type: choice
+        options: [test, run]
+
+concurrency:
+  group: panel
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GCP_PROJECT: sincere-strata-315411
+      STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 구글 클라우드 로그인 (로봇 계정)
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - name: 패널 (${{ inputs.mode || 'run' }})
+        run: python -m collector.panel "${{ inputs.mode || 'run' }}"
+      - name: 임시 보관함 업로드
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pending-panel-${{ github.run_id }}
+          path: pending/
+          if-no-files-found: ignore
+          retention-days: 90

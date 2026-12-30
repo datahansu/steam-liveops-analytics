@@ -89,6 +89,15 @@ class SteamClient:
             params["enddate"] = enddate
         return self._get(f"{WEB_API}/ISteamNews/GetNewsForApp/v2/", params)
 
+    def fetch_owned_games(self, steamid: str, app_ids: list[int]) -> dict:
+        """유저 1명의 게임별 플레이 기록 (프로필 공개 유저만 응답에 games가 있음)."""
+        body = {"steamid": steamid, "include_played_free_games": True, "appids_filter": app_ids}
+        data = self._get(
+            f"{WEB_API}/IPlayerService/GetOwnedGames/v1/",
+            {"key": self.api_key, "input_json": json.dumps(body)},
+        )
+        return data.get("response", {}) or {}
+
     def fetch_reviews(
         self,
         app_id: int,
@@ -268,3 +277,31 @@ def parse_reviews(resp: dict, game: dict, collected_at: str, salt: str) -> tuple
         if steamid:
             authors.append({**_base(collected_at, game), "author_hash": author_hash, "steamid": steamid})
     return reviews, authors
+
+
+def parse_owned_games(resp: dict, author_hash: str, cohort_game: dict, games: list[dict], collected_at: str) -> list[dict]:
+    """패널 1명의 하루 기록 → 게임별 행.
+
+    - 비공개 프로필: games 없음 → visible=False 1행만
+    - 공개 프로필: 대상 10개 게임마다 1행 (보유하지 않으면 owns=False)
+    """
+    base = {"collected_at": collected_at, "author_hash": author_hash, "cohort_app_id": int(cohort_game["app_id"])}
+    if "games" not in resp:
+        return [{**base, "app_id": int(cohort_game["app_id"]), "visible": False, "owns": None}]
+    owned = {int(g["appid"]): g for g in resp.get("games") or []}
+    rows = []
+    for g in games:
+        o = owned.get(int(g["app_id"]))
+        rows.append(
+            {
+                **base,
+                "app_id": int(g["app_id"]),
+                "visible": True,
+                "owns": o is not None,
+                "playtime_forever_min": o.get("playtime_forever") if o else None,
+                "playtime_2weeks_min": o.get("playtime_2weeks", 0) if o else None,
+                "last_played_at": _ts(o.get("rtime_last_played")) if o else None,
+            }
+        )
+    return rows
+

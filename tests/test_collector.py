@@ -157,3 +157,33 @@ def test_failed_load_is_kept_in_pending(tmp_path, monkeypatch):
     files = list(tmp_path.glob("ccu_snapshots__*.jsonl"))
     assert len(files) == 1
     assert _json.loads(files[0].read_text(encoding="utf-8").strip())["player_count"] == 5
+
+
+def test_parse_owned_games_private_and_public():
+    games = [GAME, FREE]
+    private = sa.parse_owned_games({}, "h1", GAME, games, NOW)
+    assert private == [{"collected_at": NOW, "author_hash": "h1", "cohort_app_id": 1808500,
+                        "app_id": 1808500, "visible": False, "owns": None}]
+    resp = {"game_count": 1, "games": [{"appid": 1808500, "playtime_forever": 600, "playtime_2weeks": 30,
+                                         "rtime_last_played": 1798500000}]}
+    rows = sa.parse_owned_games(resp, "h1", GAME, games, NOW)
+    assert len(rows) == 2 and all(r["visible"] for r in rows)
+    arc = next(r for r in rows if r["app_id"] == 1808500)
+    assert arc["owns"] and arc["playtime_forever_min"] == 600 and arc["last_played_at"].startswith("2026")
+    assert next(r for r in rows if r["app_id"] == 2073850)["owns"] is False
+
+
+def test_panel_roster_and_one_request_per_person():
+    from collector import panel
+
+    games = [GAME, FREE]
+    cands = [{"app_id": 1808500, "author_hash": f"a{i}", "steamid": f"s{i}", "sample_rank": i} for i in range(1, 6)]
+    cands += [{"app_id": 2073850, "author_hash": "a1", "steamid": "s1", "sample_rank": 1}]   # 두 게임 모두 리뷰
+    roster = panel.build_roster(cands, games, lambda _id: 3)
+    assert [m["author_hash"] for m in roster[1808500]] == ["a1", "a2", "a3"]
+    client = MagicMock()
+    client.fetch_owned_games.return_value = {}
+    rows, errors = panel.snapshot(client, roster, games, NOW)
+    assert client.fetch_owned_games.call_count == 3 and not errors   # s1은 한 번만
+    assert len(rows) == 4
+    assert "steamid" not in rows[0]
