@@ -123,6 +123,7 @@ TABLE_SCHEMAS: dict[str, list[bigquery.SchemaField]] = {
 
 # 파티션 기준 세로줄. 리뷰는 '언제 썼나'로 조회하니까 작성 시각으로 나눠요. 나머지는 수집 시각.
 PARTITION_FIELD = {"reviews": "created_at", "panel_members": "selected_at"}
+CLUSTER_FIELD = {"panel_members": "cohort_app_id"}   # app_id 칸이 없는 테이블
 
 
 class BigQueryLoader:
@@ -141,7 +142,7 @@ class BigQueryLoader:
             time_partitioning=bigquery.TimePartitioning(
                 type_=bigquery.TimePartitioningType.DAY, field=PARTITION_FIELD.get(table, "collected_at")
             ),
-            clustering_fields=["app_id"],
+            clustering_fields=[CLUSTER_FIELD.get(table, "app_id")],
         )
         job = self.client.load_table_from_json(rows, table_id, job_config=job_config)
         job.result()  # 적재가 끝날 때까지 기다리고, 실패하면 여기서 오류가 나요.
