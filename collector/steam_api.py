@@ -91,8 +91,11 @@ class SteamClient:
         return self._get(f"{WEB_API}/ISteamNews/GetNewsForApp/v2/", params)
 
     def fetch_owned_games(self, steamid: str, app_ids: list[int]) -> dict:
-        """유저 1명의 게임별 플레이 기록 (프로필 공개 유저만 응답에 games가 있음)."""
-        body = {"steamid": steamid, "include_played_free_games": True, "appids_filter": app_ids}
+        """유저 1명의 게임별 플레이 기록 (프로필 공개 유저만 응답에 games가 있음).
+
+        appids_filter를 쓰면 rtime_last_played(마지막 플레이)가 빠져서, 전체 목록을 받고 코드에서 걸러요.
+        """
+        body = {"steamid": steamid, "include_played_free_games": True}
         data = self._get(
             f"{WEB_API}/IPlayerService/GetOwnedGames/v1/",
             {"key": self.api_key, "input_json": json.dumps(body)},
