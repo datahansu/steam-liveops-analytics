@@ -10,7 +10,7 @@
 - 한 사람이 여러 게임 명단에 들어가도 API 요청은 1번
 - steamid는 요청에만 쓰고 저장하지 않음 (author_hash만 저장)
 
-이탈 판정(분석 단계): 마지막 플레이로부터 14일 경과
+이탈 판정(분석 단계): 최근 2주 플레이 0분 = 14일간 미플레이 (마지막 플레이 시각은 스팀이 주지 않음)
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 import statistics
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from collector import steam_api as sa
 from collector.main import load_games, save_pending
@@ -73,7 +73,7 @@ def summarize(rows: list[dict], games: list[dict], now: datetime) -> None:
         n = len(people)
         vis = [r for r in people.values() if r["visible"]]
         own = [r for r in vis if r["owns"]]
-        active = [r for r in own if r["last_played_at"] and now - datetime.fromisoformat(r["last_played_at"]) <= timedelta(days=14)]
+        active = [r for r in own if (r["playtime_2weeks_min"] or 0) > 0]   # 최근 2주에 플레이
         med = statistics.median([r["playtime_2weeks_min"] or 0 for r in own]) if own else 0
         pct = lambda a, b: f"{len(a) / len(b) * 100:5.0f}%" if b else "    -"
         print(f"{g['name']:<22}{n:>5}{pct(vis, people.values()) if n else '    -':>7}{pct(own, vis):>7}{pct(active, own):>12}{med:>20.0f}")

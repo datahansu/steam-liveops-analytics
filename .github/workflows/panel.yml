@@ -27,7 +27,6 @@ jobs:
     env:
       GCP_PROJECT: sincere-strata-315411
       STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
-      PANEL_DEBUG: ${{ inputs.mode == 'test' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

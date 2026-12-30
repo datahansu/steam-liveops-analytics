@@ -93,7 +93,8 @@ class SteamClient:
     def fetch_owned_games(self, steamid: str, app_ids: list[int]) -> dict:
         """유저 1명의 게임별 플레이 기록 (프로필 공개 유저만 응답에 games가 있음).
 
-        appids_filter를 쓰면 rtime_last_played(마지막 플레이)가 빠져서, 전체 목록을 받고 코드에서 걸러요.
+        - 다른 유저의 rtime_last_played(마지막 플레이)는 응답에 없음 (2026-12-30 확인)
+          → 이탈 판정은 최근 2주 플레이(playtime_2weeks)와 누적 시간의 하루 차이로 함
         """
         body = {"steamid": steamid, "include_played_free_games": True}
         data = self._get(
@@ -293,8 +294,6 @@ def parse_owned_games(resp: dict, author_hash: str, cohort_game: dict, games: li
     if "games" not in resp:
         return [{**base, "app_id": int(cohort_game["app_id"]), "visible": False, "owns": None}]
     owned = {int(g["appid"]): g for g in resp.get("games") or []}
-    if owned and os.environ.get("PANEL_DEBUG"):
-        print("[게임 항목 칸]", sorted(next(iter(owned.values())).keys()))
     rows = []
     for g in games:
         o = owned.get(int(g["app_id"]))
