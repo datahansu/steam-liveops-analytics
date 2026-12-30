@@ -27,12 +27,18 @@ ASOF = "2026-12-28T00:00:00+00:00"   # 리뷰 백필이 끝난 날. 바꾸면 �
 SEED = "panel-v1"
 # 목표: "공개 + 보유"로 실제 관찰 가능한 인원 (대상 500 / 비교군 200 / 붉은사막 100)
 # 뽑는 인원 = 목표 ÷ (공개 비율 × 보유 비율) × 1.1(소모 대비)
-# 비율은 12/30 시험(게임당 20명) 결과. 20명이라 ±20%p 정도 흔들림 → 쌓이면 다시 조정
+# 비율은 12/30 첫 본수집 실측값 (시험 20명 값에서 갱신, 12/31부터 부족한 게임 인원 보충)
+# 이미 뽑힌 사람은 순번이 고정이라 그대로 유지되고, 인원이 늘면 뒤 순번만 추가됨
 PANEL_TARGET = {1808500: 500, 2073850: 500, 3321460: 100}   # 나머지 비교군은 200
-TEST_RATES = {   # app_id: (공개 비율, 보유 비율)
-    1808500: (0.40, 0.88), 2073850: (0.75, 0.93), 3321460: (0.50, 0.90),
-    3932890: (0.75, 1.00), 594650: (0.90, 1.00), 3065800: (0.70, 0.64),
-    2767030: (0.60, 0.92), 2357570: (0.25, 1.00), 1172470: (0.45, 0.89), 553850: (0.50, 1.00),
+TEST_RATES = {   # app_id: (공개 비율, 보유 비율) — 12/30 첫 본수집(게임당 245~1,563명) 실측값
+    1808500: (0.46, 0.87), 2073850: (0.52, 0.89), 3321460: (0.47, 0.97),
+    3932890: (0.69, 0.97), 594650: (0.67, 1.00), 3065800: (0.57, 0.69),
+    2767030: (0.36, 0.89), 2357570: (0.49, 0.84), 1172470: (0.55, 0.90), 553850: (0.52, 0.99),
+}
+# 12/30 첫날 뽑은 인원. 패널에서 사람을 빼면 안 되므로 이보다 줄이지 않음 (늘리기만 가능)
+FIRST_DRAW = {
+    1808500: 1563, 2073850: 789, 3321460: 245, 3932890: 294, 594650: 245,
+    3065800: 492, 2767030: 399, 2357570: 881, 1172470: 550, 553850: 441,
 }
 ATTRITION_BUFFER = 1.1
 TEST_SIZE = 20
@@ -44,7 +50,8 @@ def target_size(app_id: int) -> int:
 
     goal = PANEL_TARGET.get(app_id, 200)
     pub, own = TEST_RATES.get(app_id, (0.5, 0.9))
-    return math.ceil(goal / (pub * own) * ATTRITION_BUFFER)
+    need = math.ceil(goal / (pub * own) * ATTRITION_BUFFER)
+    return max(need, FIRST_DRAW.get(app_id, 0))
 
 
 def build_roster(candidates: list[dict], games: list[dict], size_fn) -> dict[int, list[dict]]:
@@ -122,19 +129,22 @@ def main(argv: list[str] | None = None) -> int:
 
     # run: 저장 (실패하면 임시 보관함)
     tables = {"panel_snapshots": rows}
-    try:
-        existing = loader.client.query(
-            f"SELECT COUNT(*) AS n FROM `{loader.project}.steam_raw.panel_members`"
-        ).result()
-        has_members = next(iter(existing)).n > 0
+    try:   # 명단 테이블에 없는 사람만 추가 (인원을 늘린 날에는 새로 뽑힌 사람만 들어감)
+        existing = {
+            (r.author_hash, int(r.cohort_app_id))
+            for r in loader.client.query(
+                f"SELECT author_hash, cohort_app_id FROM `{loader.project}.steam_raw.panel_members`"
+            ).result()
+        }
     except Exception:  # noqa: BLE001  테이블이 아직 없음
-        has_members = False
-    if not has_members:
-        tables["panel_members"] = [
-            {"selected_at": collected_at, "author_hash": m["author_hash"], "cohort_app_id": gid,
-             "sample_rank": m["sample_rank"], "asof": ASOF}
-            for gid, ms in roster.items() for m in ms
-        ]
+        existing = set()
+    new_members = [
+        {"selected_at": collected_at, "author_hash": m["author_hash"], "cohort_app_id": gid,
+         "sample_rank": m["sample_rank"], "asof": ASOF}
+        for gid, ms in roster.items() for m in ms if (m["author_hash"], gid) not in existing
+    ]
+    if new_members:
+        tables["panel_members"] = new_members
     failed = False
     for name, data in tables.items():
         try:
