@@ -6,7 +6,7 @@
 
 명단
 - 기준일(ASOF) 전 90일 안에 리뷰를 쓴 사람 중 무작위 (고정 seed라 매일 같은 명단)
-- 인원: 대상 500 / 비교군 200 / 붉은사막 100 (완주 확인용), 소모 대비 OVERSAMPLE만큼 더 뽑기
+- 인원: 관찰 가능 기준 대상 500 / 비교군 200 / 붉은사막 100 → 공개 비율로 역산해 약 5,900명 뽑기
 - 한 사람이 여러 게임 명단에 들어가도 API 요청은 1번
 - steamid는 요청에만 쓰고 저장하지 않음 (author_hash만 저장)
 
@@ -25,14 +25,26 @@ from collector.main import load_games, save_pending
 
 ASOF = "2026-12-28T00:00:00+00:00"   # 리뷰 백필이 끝난 날. 바꾸면 명단이 바뀌므로 고정
 SEED = "panel-v1"
-PANEL_SIZE = {1808500: 500, 2073850: 500, 3321460: 100}   # 나머지(비교군)는 DEFAULT_SIZE
-DEFAULT_SIZE = 200
-OVERSAMPLE = 1.2   # 프로필 비공개 전환 등 소모 대비. 시험 결과의 공개 비율 보고 조정
+# 목표: "공개 + 보유"로 실제 관찰 가능한 인원 (대상 500 / 비교군 200 / 붉은사막 100)
+# 뽑는 인원 = 목표 ÷ (공개 비율 × 보유 비율) × 1.1(소모 대비)
+# 비율은 12/30 시험(게임당 20명) 결과. 20명이라 ±20%p 정도 흔들림 → 쌓이면 다시 조정
+PANEL_TARGET = {1808500: 500, 2073850: 500, 3321460: 100}   # 나머지 비교군은 200
+TEST_RATES = {   # app_id: (공개 비율, 보유 비율)
+    1808500: (0.40, 0.88), 2073850: (0.75, 0.93), 3321460: (0.50, 0.90),
+    3932890: (0.75, 1.00), 594650: (0.90, 1.00), 3065800: (0.70, 0.64),
+    2767030: (0.60, 0.92), 2357570: (0.25, 1.00), 1172470: (0.45, 0.89), 553850: (0.50, 1.00),
+}
+ATTRITION_BUFFER = 1.1
 TEST_SIZE = 20
 
 
-def target_size(app_id: int, oversample: float = OVERSAMPLE) -> int:
-    return round(PANEL_SIZE.get(app_id, DEFAULT_SIZE) * oversample)
+def target_size(app_id: int) -> int:
+    """이 게임 명단에 뽑을 인원 (무작위 순번 1번부터 이 수까지)."""
+    import math
+
+    goal = PANEL_TARGET.get(app_id, 200)
+    pub, own = TEST_RATES.get(app_id, (0.5, 0.9))
+    return math.ceil(goal / (pub * own) * ATTRITION_BUFFER)
 
 
 def build_roster(candidates: list[dict], games: list[dict], size_fn) -> dict[int, list[dict]]:
