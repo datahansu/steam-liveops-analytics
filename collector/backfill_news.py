@@ -4,9 +4,9 @@
     python -m collector.backfill_news
 
 - 기간: 2026-03-01 00:00 UTC ~ 실행 시각 (리뷰 백필과 같은 기간)
-- 게임마다 최신 글부터 100개씩 받고, 가장 옛날 글 시각을 enddate로 넣어 더 과거로 거슬러 올라가요.
-  3월 1일보다 옛날 글이 나오면 멈춰요.
-- 저장: steam_raw.news (매일 수집과 같은 테이블). 같은 글이 겹쳐 들어갈 수 있어요 → 정제 단계에서 gid로 중복 제거.
+- 게임마다 최신 글부터 100개씩 받고, 가장 옛날 글 시각을 enddate로 넣어 더 과거로 거슬러 올라감.
+  3월 1일보다 옛날 글이 나오면 중단.
+- 저장: steam_raw.news (매일 수집과 같은 테이블). 같은 글이 겹쳐 들어갈 수 있음 → 정제 단계에서 gid로 중복 제거.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ MAX_PAGES = 30   # 안전장치: 한 게임에 3,000개 넘게 받지 않기
 
 
 def backfill_game(client, game: dict, start: datetime, collected_at: str) -> list[dict]:
-    """한 게임의 start 이후 공지를 전부 모아서 돌려줘요."""
+    """한 게임의 start 이후 공지를 전부 모아서 반환."""
     s = int(start.timestamp())
     rows: dict[str, dict] = {}
     enddate = None

@@ -65,7 +65,7 @@ def build_roster(candidates: list[dict], games: list[dict], size_fn) -> dict[int
 
 
 def snapshot(client, roster: dict[int, list[dict]], games: list[dict], collected_at: str) -> tuple[list[dict], list[str]]:
-    """명단 전원의 하루 기록. 같은 사람은 1번만 요청하고 결과를 명단별로 나눠 적어요."""
+    """명단 전원의 하루 기록. 같은 사람은 1번만 요청하고 결과를 명단별로 나눠 기록."""
     by_id = {int(g["app_id"]): g for g in games}
     app_ids = list(by_id)
     cache: dict[str, dict] = {}

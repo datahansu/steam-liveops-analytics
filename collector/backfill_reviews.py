@@ -6,13 +6,13 @@
     python -m collector.backfill_reviews run --app-id 3321460 --cursor "<로그에 찍힌 값>"   # 끊긴 곳부터 이어받기
 
 기간: 2026-03-01 00:00 UTC ~ 실행 시각
-- 붉은사막 출시(2026-03-19) 전부터 시작해서, 모든 게임을 같은 기간으로 맞춰요 (DiD는 기간이 같아야 비교 가능).
+- 붉은사막 출시(2026-03-19) 전부터 시작해서, 모든 게임을 같은 기간으로 맞춤 (DiD는 기간이 같아야 비교 가능).
 
 저장
 - steam_raw.reviews: 리뷰 (작성자는 가명 값 author_hash만)
 - steam_raw.review_authors: 가명 값 ↔ steamid 연결표 (유저 패널 구성용, 외부 공개 금지)
-- 5,000개마다 나눠서 저장해요. 중간에 끊겨도 앞에서 저장한 건 남아 있어요.
-- 이어받기나 재실행으로 같은 리뷰가 두 번 들어갈 수 있어요 → 정제 단계에서 recommendation_id로 중복 제거.
+- 5,000개마다 나눠 저장. 중간에 끊겨도 앞에서 저장한 건 유지.
+- 이어받기나 재실행으로 같은 리뷰가 두 번 들어갈 수 있음 → 정제 단계에서 recommendation_id로 중복 제거.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ FLUSH_EVERY = 5_000      # 이만큼 모이면 BigQuery에 저장
 def count_reviews(client: sa.SteamClient, games: list[dict], start: datetime, end: datetime) -> list[dict]:
     """게임마다 요청 2번: ① 기간을 걸고 total_matching(기간 안 리뷰 수) ② 기간 없이 전체 리뷰 수.
 
-    기간을 걸면 스팀이 요약(query_summary)도 그 기간 기준으로만 줘서, 전체 수는 따로 물어봐야 해요.
+    기간을 걸면 스팀이 요약(query_summary)도 그 기간 기준으로만 줘서, 전체 수는 따로 조회해야 함.
     """
     rows = []
     for g in games:
@@ -73,7 +73,7 @@ def print_count_report(rows: list[dict], start: datetime, end: datetime) -> int:
 
 # ── run: 실제로 받아서 저장 ─────────────────────────
 def run_backfill(client, loader, game: dict, start: datetime, end: datetime, salt: str, cursor: str = "*") -> dict:
-    """한 게임의 리뷰를 페이지마다 받아서, FLUSH_EVERY개씩 BigQuery에 저장해요.
+    """한 게임의 리뷰를 페이지마다 받아서, FLUSH_EVERY개씩 BigQuery에 저장.
 
     끝나는 조건: 받은 리뷰가 0개이거나, 다음 페이지 표시(cursor)가 바뀌지 않을 때.
     """
@@ -104,7 +104,7 @@ def run_backfill(client, loader, game: dict, start: datetime, end: datetime, sal
 
         next_cursor = resp.get("cursor")
         done = not reviews or not next_cursor or next_cursor == cursor
-        cursor = next_cursor or cursor   # 저장 로그에는 '다음에 받을 페이지' 표시가 찍혀요
+        cursor = next_cursor or cursor   # 저장 로그에는 '다음에 받을 페이지' 표시가 남음
         if pages % 20 == 0:
             print(f"  {pages}페이지 · 받은 리뷰 {len(seen_ids):,}개", flush=True)
         if len(buf_reviews) >= FLUSH_EVERY or done:
@@ -132,11 +132,11 @@ def main(argv: list[str] | None = None) -> int:
     # run
     game = next((g for g in games if g["app_id"] == args.app_id), None)
     if game is None:
-        print(f"games.yaml에 없는 게임 번호예요: {args.app_id}")
+        print(f"games.yaml에 없는 게임 번호: {args.app_id}")
         return 1
     salt = os.environ.get("STEAMID_HASH_SALT")
     if not salt:
-        print("STEAMID_HASH_SALT(가명 처리용 비밀값)가 없어요. GitHub Secrets에 STEAMID_HASH_SALT를 추가해 주세요.")
+        print("STEAMID_HASH_SALT(가명 처리용 비밀값)가 없음. GitHub Secrets에 STEAMID_HASH_SALT 추가 필요.")
         return 1
 
     from collector.bigquery_loader import BigQueryLoader

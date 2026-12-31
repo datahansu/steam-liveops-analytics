@@ -3,12 +3,12 @@
 
     python -m collector.incremental_reviews
 
-- 책갈피: 창고(steam_raw.reviews)에서 게임별 '마지막으로 저장된 리뷰 시각'을 물어봐요.
-- 그 시각보다 OVERLAP 만큼 앞에서부터 지금까지 받아요.
-  스팀이 리뷰를 목록에 늦게 반영하는 경우가 있어서, 빠지지 않게 일부러 조금 겹쳐 받아요.
-- 겹친 리뷰·수정된 리뷰는 정제 단계에서 recommendation_id별 최신(updated_at) 1개만 남겨요.
-- 책갈피를 못 읽으면(권한·오류) 최근 FALLBACK 기간을 받아요.
-- 하루가 실패해도 다음 날 책갈피부터 다시 받으니까 빈칸이 생기지 않아요.
+- 책갈피: 창고(steam_raw.reviews)에서 게임별 '마지막으로 저장된 리뷰 시각'을 조회.
+- 그 시각보다 OVERLAP 만큼 앞에서부터 지금까지 수집.
+  스팀이 리뷰를 목록에 늦게 반영하는 경우가 있어서, 빠지지 않게 일부러 겹쳐 받음.
+- 겹친 리뷰·수정된 리뷰는 정제 단계에서 recommendation_id별 최신(updated_at) 1개만 남김.
+- 책갈피를 못 읽으면(권한·오류) 최근 FALLBACK 기간을 받음.
+- 하루가 실패해도 다음 날 책갈피부터 다시 받으므로 빈칸이 생기지 않음.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def main() -> int:
 
     salt = os.environ.get("STEAMID_HASH_SALT")
     if not salt:
-        print("STEAMID_HASH_SALT(가명 처리용 비밀값)가 없어요.")
+        print("STEAMID_HASH_SALT(가명 처리용 비밀값)가 없음.")
         return 1
 
     loader = BigQueryLoader(os.environ["GCP_PROJECT"])
@@ -49,7 +49,7 @@ def main() -> int:
     try:
         marks = loader.latest_review_times()
     except Exception as e:  # noqa: BLE001
-        print(f"[주의] 책갈피를 못 읽어서 최근 {FALLBACK.days}일을 받아요: {e}")
+        print(f"[주의] 책갈피를 못 읽어서 최근 {FALLBACK.days}일을 받음: {e}")
         marks = {}
 
     failed = []

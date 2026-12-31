@@ -6,7 +6,7 @@
     python -m collector.main daily --dry-run   # BigQuery에 넣지 않고 결과만 출력 (시험용)
 
 순서: 게임 목록 읽기 → 스팀에서 받기 → 정리 → BigQuery에 넣기
-한 게임에서 오류가 나도 나머지 게임은 계속 수집해요. 마지막에 성공/실패를 요약해서 출력해요.
+한 게임에서 오류가 나도 나머지 게임은 계속 수집하고, 마지막에 성공/실패를 요약 출력.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def collect_daily(client: sa.SteamClient, games: list[dict], now: str, errors: l
             pct = client.fetch_achievement_percentages(g["app_id"])
             try:
                 schema = client.fetch_achievement_schema(g["app_id"])
-            except Exception as e:  # noqa: BLE001  업적 이름을 못 받아도 달성률은 저장해요
+            except Exception as e:  # noqa: BLE001  업적 이름을 못 받아도 달성률은 저장
                 schema = {}
                 errors.append(f"achievement schema {g['name']} (달성률은 저장됨): {e}")
             out["achievement_rates"] += sa.parse_achievements(pct, schema, g, now)
@@ -71,10 +71,10 @@ PENDING_DIR = Path(__file__).resolve().parent.parent / "pending"
 
 
 def save_pending(table: str, rows: list[dict], now: str) -> None:
-    """BigQuery 저장이 실패하면 임시 보관함(pending/)에 파일로 남겨요.
+    """BigQuery 저장이 실패하면 임시 보관함(pending/)에 파일로 저장.
 
-    GitHub Actions가 이 폴더를 '아티팩트'로 90일 보관해요 → 나중에 한꺼번에 BigQuery에 넣을 수 있어요.
-    동접·가격·업적처럼 과거를 다시 받을 수 없는 데이터를 잃지 않기 위한 안전장치예요.
+    GitHub Actions가 이 폴더를 아티팩트로 90일 보관 → load_pending으로 나중에 한꺼번에 적재.
+    동접·가격·업적처럼 과거를 다시 받을 수 없는 데이터를 잃지 않기 위한 안전장치.
     """
     if not rows:
         return
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     for err in errors:
         print("  [오류]", err)
 
-    # 하나도 못 받았거나 적재가 실패하면 GitHub Actions에 '실패'로 표시되게 해요 (메일 알림이 와요).
+    # 하나도 못 받았거나 적재가 실패하면 GitHub Actions에 실패로 표시 (메일 알림).
     load_failed = any(e.startswith("BigQuery") for e in errors)
     return 1 if total == 0 or load_failed else 0
 

@@ -1,9 +1,9 @@
 """
 스팀에서 데이터를 받아오는 코드 (산지에서 재료 받아오기)
 
-- fetch_* 함수: 스팀 서버에 요청을 보내고 응답(JSON)을 받아요.
-- parse_* 함수: 받은 응답을 BigQuery에 넣기 좋은 "행(row) 목록"으로 정리해요.
-  네트워크 없이도 테스트할 수 있게 받기와 정리하기를 나눠 두었어요.
+- fetch_* 함수: 스팀 서버에 요청을 보내고 응답(JSON)을 받음.
+- parse_* 함수: 받은 응답을 BigQuery에 넣기 좋은 "행(row) 목록"으로 정리.
+  네트워크 없이도 테스트할 수 있게 받기와 정리하기를 분리.
 
 사용하는 스팀 API
 - 동접:        ISteamUserStats/GetNumberOfCurrentPlayers      (키 불필요)
@@ -25,7 +25,7 @@ import requests
 WEB_API = "https://api.steampowered.com"
 STORE_API = "https://store.steampowered.com/api"
 
-# 요청 사이에 쉬는 시간(초). 스팀 호출 제한을 넘지 않으려고 넣었어요.
+# 요청 사이에 쉬는 시간(초). 스팀 호출 제한 대비.
 REQUEST_PAUSE_SEC = 1.0
 
 
@@ -38,7 +38,7 @@ class SteamClient:
         self.session.headers["User-Agent"] = "steam-liveops-analytics (portfolio project)"
 
     def _get(self, url: str, params: dict) -> dict:
-        """GET 요청. 일시적인 오류(429, 5xx, 연결 끊김)는 잠깐 기다렸다가 다시 시도해요."""
+        """GET 요청. 일시적인 오류(429, 5xx, 연결 끊김)는 대기 후 재시도."""
         last_error: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             try:
@@ -62,7 +62,7 @@ class SteamClient:
         return self._get(f"{WEB_API}/ISteamUserStats/GetNumberOfCurrentPlayers/v1/", {"appid": app_id})
 
     def fetch_prices(self, app_ids: list[int]) -> dict:
-        # filters=price_overview 일 때만 여러 게임을 한 번에 물어볼 수 있어요. cc=kr: 한국 상점 가격.
+        # filters=price_overview 일 때만 여러 게임을 한 번에 조회 가능. cc=kr: 한국 상점 가격.
         return self._get(
             f"{STORE_API}/appdetails",
             {"appids": ",".join(str(a) for a in app_ids), "cc": "kr", "filters": "price_overview"},
@@ -82,8 +82,8 @@ class SteamClient:
         )
 
     def fetch_news(self, app_id: int, count: int = 20, enddate: int | None = None) -> dict:
-        # maxlength=0: 본문을 자르지 않고 전부 받기 (패치 내용 분류에 써요)
-        # enddate(유닉스 초): 이 시각 이전 글만 받기 → 과거로 거슬러 올라갈 때 써요 (백필)
+        # maxlength=0: 본문을 자르지 않고 전부 받기 (패치 내용 분류용)
+        # enddate(유닉스 초): 이 시각 이전 글만 받기 → 과거로 거슬러 올라갈 때 사용 (백필)
         params = {"appid": app_id, "count": count, "maxlength": 0}
         if enddate is not None:
             params["enddate"] = enddate
@@ -112,10 +112,10 @@ class SteamClient:
     ) -> dict:
         """리뷰 받기 (IUserReviewsService/GetAppReviews).
 
-        예전 주소(store.steampowered.com/appreviews)는 2026년 10월 22일에 스팀이 없애서 이 새 주소를 써요.
+        예전 주소(store.steampowered.com/appreviews)는 2026년 10월 22일에 스팀이 없애서 새 주소 사용.
         - filter=1: 최신순 / languages=all: 모든 언어 / purchase_type=1: 모든 구매 경로
         - filter_offtopic_activity=False: 리뷰 폭탄도 빼지 않고 받기 (패치 직후 반응을 봐야 해서)
-        - date_start, date_end: 유닉스 시간(초). 둘 다 있어야 기간 필터가 적용돼요.
+        - date_start, date_end: 유닉스 시간(초). 둘 다 있어야 기간 필터 적용.
         - cursor: 다음 페이지 표시. 첫 페이지는 "*"
         """
         body = {
@@ -138,7 +138,7 @@ class SteamClient:
 
 
 # ── 정리하기(parse) ─────────────────────────────────
-# 모든 행에 collected_at(수집 시각, UTC)과 app_id, game_name을 붙여요.
+# 모든 행에 collected_at(수집 시각, UTC)과 app_id, game_name을 붙임.
 
 
 def _base(collected_at: str, game: dict) -> dict:
@@ -158,14 +158,14 @@ def parse_prices(raw: dict, games: list[dict], collected_at: str) -> list[dict]:
         if not entry.get("success"):
             continue
         data = entry.get("data")
-        # 무료 게임은 가격 정보가 없어서 data가 빈 목록([])으로 와요.
+        # 무료 게임은 가격 정보가 없어서 data가 빈 목록([])으로 옴.
         po = data.get("price_overview") if isinstance(data, dict) else None
         rows.append(
             {
                 **_base(collected_at, game),
                 "is_free": po is None,
                 "currency": po.get("currency") if po else None,
-                # 스팀은 가격을 100배 한 정수로 줘요. (예: 39,500원 → 3950000) 정제 단계에서 /100.
+                # 스팀은 가격을 100배 한 정수로 반환. (예: 39,500원 → 3950000) 정제 단계에서 /100.
                 "initial_price": po.get("initial") if po else 0,
                 "final_price": po.get("final") if po else 0,
                 "discount_percent": po.get("discount_percent") if po else 0,
@@ -210,7 +210,7 @@ def parse_news(raw: dict, game: dict, collected_at: str) -> list[dict]:
                 "feed_label": item.get("feedlabel"),
                 "feed_name": item.get("feedname"),
                 "published_at": datetime.fromtimestamp(int(item.get("date", 0)), tz=timezone.utc).isoformat(),
-                # tags에 "patchnotes"가 있으면 공식 패치노트예요. 업데이트 날짜를 찾을 때 써요.
+                # tags에 "patchnotes"가 있으면 공식 패치노트. 업데이트 날짜 식별에 사용.
                 "tags": list(item.get("tags") or []),
                 "contents": item.get("contents"),
             }
@@ -224,10 +224,10 @@ def _ts(value) -> str | None:
 
 
 def hash_steamid(steamid: str, salt: str) -> str:
-    """작성자 번호를 알아볼 수 없는 값으로 바꿔요 (가명 처리).
+    """작성자 번호를 알아볼 수 없는 값으로 변환 (가명 처리).
 
-    salt(비밀 문자열)를 섞어서, 누가 steamid를 하나씩 대입해 봐도 되돌릴 수 없게 해요.
-    같은 사람이면 항상 같은 값이 나와서 "같은 사람이 쓴 리뷰인가"는 비교할 수 있어요.
+    salt(비밀 문자열)를 섞어서, 누가 steamid를 하나씩 대입해 봐도 되돌릴 수 없게 함.
+    같은 사람이면 항상 같은 값이 나와서 "같은 사람이 쓴 리뷰인가"는 비교 가능.
     """
     return hashlib.sha256(f"{salt}:{steamid}".encode()).hexdigest()[:32]
 
@@ -236,7 +236,7 @@ def parse_reviews(resp: dict, game: dict, collected_at: str, salt: str) -> tuple
     """리뷰 한 페이지 → (reviews 행 목록, review_authors 행 목록).
 
     원본 창고 원칙: 개인 식별 정보(steamid)만 빼고 나머지는 전부 저장.
-    steamid 원본은 분석용 시트에 두지 않고, 나중에 유저 패널에 쓸 수 있게 별도 시트(review_authors)에만 둬요.
+    steamid 원본은 분석용 시트에 두지 않고, 나중에 유저 패널에 쓸 수 있게 별도 시트(review_authors)에만 저장.
     """
     reviews, authors = [], []
     for r in resp.get("reviews", []):

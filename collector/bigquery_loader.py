@@ -1,12 +1,12 @@
 """
 받은 데이터를 BigQuery에 넣는 코드 (창고에 넣기)
 
-- 인증: GitHub Actions가 GitHub Secrets의 GCP_SA_KEY로 로봇 계정(github-collector) 로그인을 해 둬요.
-        이 코드는 그 로그인 정보를 자동으로 가져다 써요. 키를 코드에 직접 적지 않아요.
-- 적재 방식: "배치 적재(load job)". 무료이고, 데이터를 덮어쓰지 않고 뒤에 '추가(APPEND)'만 해요.
-- 테이블이 없으면 아래 TABLE_SCHEMAS 설계대로 자동으로 만들어요.
-- 모든 테이블은 수집 날짜(collected_at)로 '파티션'을 나눠요.
-  → 쿼리할 때 날짜 조건을 걸면 그 날짜 데이터만 읽어서 무료 한도를 아낄 수 있어요.
+- 인증: GitHub Actions가 GitHub Secrets의 GCP_SA_KEY로 로봇 계정(github-collector) 로그인.
+        이 코드는 그 로그인 정보를 자동으로 사용. 키를 코드에 직접 적지 않음.
+- 적재 방식: "배치 적재(load job)". 무료이고, 데이터를 덮어쓰지 않고 뒤에 '추가(APPEND)'만 함.
+- 테이블이 없으면 아래 TABLE_SCHEMAS 설계대로 자동 생성.
+- 모든 테이블은 수집 날짜(collected_at)로 '파티션'을 나눔 (리뷰는 작성 시각 created_at 기준).
+  → 쿼리할 때 날짜 조건을 걸면 그 날짜 데이터만 읽어서 무료 한도를 아낄 수 있음.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import os
 from google.cloud import bigquery
 
 DATASET = os.environ.get("BQ_DATASET", "steam_raw")
-LOCATION = "asia-northeast3"  # 서울. 데이터세트 위치와 같아야 해요.
+LOCATION = "asia-northeast3"  # 서울. 데이터세트 위치와 같아야 함.
 
 F = bigquery.SchemaField
 _COMMON = [
@@ -93,7 +93,7 @@ TABLE_SCHEMAS: dict[str, list[bigquery.SchemaField]] = {
         F("hw_ram_mb", "INT64"),
         F("hw_vram_mb", "INT64"),
     ],
-    # 백필: 가명 값 ↔ 실제 steamid 연결표. 분석·대시보드에는 쓰지 않고, 유저 패널 구성에만 써요.
+    # 백필: 가명 값 ↔ 실제 steamid 연결표. 분석·대시보드에는 쓰지 않고, 유저 패널 구성에만 사용.
     "review_authors": _COMMON
     + [
         F("author_hash", "STRING"),
@@ -121,7 +121,7 @@ TABLE_SCHEMAS: dict[str, list[bigquery.SchemaField]] = {
     ],
 }
 
-# 파티션 기준 세로줄. 리뷰는 '언제 썼나'로 조회하니까 작성 시각으로 나눠요. 나머지는 수집 시각.
+# 파티션 기준 세로줄. 리뷰는 '언제 썼나'로 조회하니까 작성 시각으로 나눔. 나머지는 수집 시각.
 PARTITION_FIELD = {"reviews": "created_at", "panel_members": "selected_at"}
 CLUSTER_FIELD = {"panel_members": "cohort_app_id"}   # app_id 칸이 없는 테이블
 
@@ -145,13 +145,13 @@ class BigQueryLoader:
             clustering_fields=[CLUSTER_FIELD.get(table, "app_id")],
         )
         job = self.client.load_table_from_json(rows, table_id, job_config=job_config)
-        job.result()  # 적재가 끝날 때까지 기다리고, 실패하면 여기서 오류가 나요.
+        job.result()  # 적재가 끝날 때까지 기다리고, 실패하면 여기서 예외 발생.
         return len(rows)
 
     def latest_review_times(self) -> dict[int, str]:
         """게임별 '가장 최근에 저장된 리뷰 작성 시각' (증분 수집의 책갈피).
 
-        app_id·created_at 두 세로줄만 읽어서 수십 MB 정도만 써요.
+        app_id·created_at 두 세로줄만 읽어서 수십 MB 정도만 사용.
         """
         sql = f"""
             SELECT app_id, MAX(created_at) AS last_created

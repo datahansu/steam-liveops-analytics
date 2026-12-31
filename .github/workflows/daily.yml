@@ -1,6 +1,6 @@
 # 자동 배달원 예약표 ②: 하루 1번 가격·업적 달성률·뉴스(패치노트) 수집 + 리뷰 증분 수집
 # - schedule: 매일 15:17 UTC = 한국 시간 00:17에 실행
-# - workflow_dispatch: 액션 탭에서 "Run workflow" 버튼으로 직접 실행할 수 있게 해요.
+# - workflow_dispatch: 액션 탭에서 "Run workflow" 버튼으로 직접 실행 가능.
 name: daily-collect
 
 on:
@@ -41,7 +41,7 @@ jobs:
       - name: 가격·업적·뉴스 수집 → BigQuery 적재
         run: python -m collector.main daily
 
-      # 위 단계가 실패해도 리뷰는 따로 받아요 (서로 영향 없게)
+      # 위 단계가 실패해도 리뷰는 따로 수집 (서로 영향 없게)
       - name: 리뷰 증분 수집 (마지막 저장 시각부터 이어 받기) → BigQuery 적재
         if: success() || failure()
         run: python -m collector.incremental_reviews
